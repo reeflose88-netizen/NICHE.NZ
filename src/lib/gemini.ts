@@ -3,26 +3,125 @@ import { Niche } from "../data/niches";
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
-export async function getNicheActionPlan(nicheTitle: string, description: string) {
-  const model = "gemini-2.0-flash";
-  const prompt = `
+/**
+ * Section configuration for action plan generation
+ */
+export interface ActionPlanSection {
+  name: string;
+  instructions: string;
+  required?: boolean; // If true, must appear in output
+}
+
+/**
+ * User profile context for personalized action plans
+ */
+export interface UserProfile {
+  region?: 'Auckland' | 'Wellington' | 'Christchurch' | 'Regional NZ' | 'National';
+  budget?: number; // In NZD
+  timeframe?: '30-days' | '90-days' | '6-months' | '1-year';
+  experienceLevel?: 'Beginner' | 'Intermediate' | 'Advanced';
+  industry?: string; // Current industry/background
+}
+
+/**
+ * Default action plan sections - can be overridden or extended
+ */
+export const DEFAULT_ACTION_PLAN_SECTIONS: ActionPlanSection[] = [
+  {
+    name: "Resource Audit // Zero-Cost Start",
+    instructions: "List 3 specific free tools with functional URLs (e.g., https://canva.com, https://substack.com) and exactly how to apply each tool to this niche.",
+    required: true,
+  },
+  {
+    name: "NZ Market Momentum",
+    instructions: "Identify 2 concrete local trends currently affecting this niche. Include recent market signals (e.g., demand growth, emerging competitors, regulatory changes).",
+    required: true,
+  },
+  {
+    name: "The 30-Day Execution Matrix",
+    instructions: "Break down 3 concrete, sequential action steps to acquire your first NZ client. Include specific platforms (TradeMe, LinkedIn, etc.) and clear milestones.",
+    required: true,
+  },
+  {
+    name: "The Alpha Edge (USP)",
+    instructions: "How to beat the competition in Auckland vs Regional NZ. Provide distinct positioning strategies for urban vs rural markets.",
+    required: true,
+  },
+  {
+    name: "Upskilling & Education",
+    instructions: "Mention specific free AU/NZ courses or micro-credentials (prioritize AUT University for NZ residents). Link to real courses that yield immediate skill dividends.",
+    required: true,
+  },
+  {
+    name: "Official Resource Nodes",
+    instructions: "Include exactly 3 links to: https://www.business.govt.nz/, https://www.ird.govt.nz/, or https://www.regionalbusinesspartners.co.nz/. Provide context for each link.",
+    required: true,
+  },
+];
+
+/**
+ * Build a prompt for action plan generation
+ */
+function buildActionPlanPrompt(
+  nicheTitle: string,
+  description: string,
+  sections: ActionPlanSection[] = DEFAULT_ACTION_PLAN_SECTIONS,
+  userProfile?: UserProfile
+): string {
+  // Build sections text
+  const sectionsText = sections
+    .map((section, index) => {
+      return `${index + 1}. **${section.name}**: ${section.instructions}`;
+    })
+    .join('\n    ');
+
+  // Build user context if provided
+  const userContextText = userProfile
+    ? `
+    
+    User Context:
+    - Region: ${userProfile.region || 'Not specified'}
+    - Budget: ${userProfile.budget ? `$${userProfile.budget} NZD` : 'Not specified'}
+    - Timeframe: ${userProfile.timeframe || 'Not specified'}
+    - Experience Level: ${userProfile.experienceLevel || 'Not specified'}
+    ${userProfile.industry ? `- Current Industry: ${userProfile.industry}` : ''}
+    
+    Tailor all advice to the user's specific constraints, region, and experience level.`
+    : '';
+
+  return `
     Produce a high-performance business blueprint for the following NZ niche:
     
     Niche: ${nicheTitle}
-    Description: ${description}
+    Description: ${description}${userContextText}
     
     Format the response with professional Markdown headings.
     Include exactly the following sections with data-backed advice:
     
-    1. **Resource Audit // Zero-Cost Start**: List 3 specific free tools with urls (e.g. https://canva.com, https://substack.com) and how to apply them.
-    2. **NZ Market Momentum**: Identify 2 local trends. 
-    3. **The 30-Day Execution Matrix**: 3 concrete, sequential steps to getting your first NZ client.
-    4. **The Alpha Edge (USP)**: How to beat the competition in Auckland vs Regional NZ.
-    5. **Upskilling & Education**: Mention specific **Free AU/NZ Courses** or micro-credentials (e.g. from **AUT University**) that yield immediate skill dividends.
-    6. **Official Resource Nodes**: Include exactly 3 links to: https://www.business.govt.nz/, https://www.ird.govt.nz/, or https://www.regionalbusinesspartners.co.nz/
+    ${sectionsText}
     
-    IMPORTANT: Be extremely specific. No generic filler. Links must be functional.
+    IMPORTANT REQUIREMENTS:
+    - Be extremely specific. No generic filler or vague advice.
+    - All URLs must be functional and directly relevant.
+    - Use NZ-specific examples, platforms, and resources.
+    - Ground recommendations in current market conditions.
+    - Avoid repeating the same advice across sections.
   `;
+}
+
+/**
+ * Generate a personalized action plan for a niche
+ * Supports custom sections and user profile context
+ */
+export async function getNicheActionPlan(
+  nicheTitle: string,
+  description: string,
+  customSections?: ActionPlanSection[],
+  userProfile?: UserProfile
+) {
+  const model = "gemini-2.0-flash";
+  const sections = customSections || DEFAULT_ACTION_PLAN_SECTIONS;
+  const prompt = buildActionPlanPrompt(nicheTitle, description, sections, userProfile);
 
   try {
     const response = await ai.models.generateContent({
@@ -39,6 +138,74 @@ export async function getNicheActionPlan(nicheTitle: string, description: string
     console.error("Gemini Error:", error);
     return "The AI is currently unavailable. Please check your network connection.";
   }
+}
+
+/**
+ * Generate an action plan with a pre-defined template (e.g., "Investor Ready", "Solo Operator", "Bootstrap-Focused")
+ */
+export async function getNicheActionPlanWithTemplate(
+  nicheTitle: string,
+  description: string,
+  template: 'investor-ready' | 'solo-operator' | 'bootstrap-focused' | 'scale-ready',
+  userProfile?: UserProfile
+): Promise<string> {
+  const templates: Record<string, ActionPlanSection[]> = {
+    'investor-ready': [
+      ...DEFAULT_ACTION_PLAN_SECTIONS,
+      {
+        name: "Investor Pitch (60 seconds)",
+        instructions: "A compelling elevator pitch for angel investors or venture capital. Include TAM (Total Addressable Market), traction milestones, and funding ask.",
+        required: true,
+      },
+      {
+        name: "Financial Projections",
+        instructions: "12-month revenue forecast, unit economics, and break-even timeline for this NZ niche.",
+        required: true,
+      },
+    ],
+    'solo-operator': [
+      {
+        name: "Solo Founder Roadmap",
+        instructions: "Realistic solo operation plan: which tasks to automate, which to outsource, which to handle personally.",
+        required: true,
+      },
+      ...DEFAULT_ACTION_PLAN_SECTIONS.filter(s => s.name !== "The 30-Day Execution Matrix"),
+      {
+        name: "Solo 30-Day Sprint",
+        instructions: "Condensed, solo-focused execution: 3 daily habits, 3 weekly milestones, 1 monthly goal.",
+        required: true,
+      },
+    ],
+    'bootstrap-focused': [
+      {
+        name: "$0-$500 Bootstrap Plan",
+        instructions: "Absolute minimum viable setup with zero budget or <$500 maximum. Every recommendation must be free or ultra-low cost.",
+        required: true,
+      },
+      ...DEFAULT_ACTION_PLAN_SECTIONS,
+      {
+        name: "Revenue Before Scale",
+        instructions: "How to generate first $500-$1000 quickly to reinvest in growth. Focus on service arbitrage, affiliate revenue, or micro-SaaS.",
+        required: true,
+      },
+    ],
+    'scale-ready': [
+      ...DEFAULT_ACTION_PLAN_SECTIONS,
+      {
+        name: "Team & Process Automation",
+        instructions: "Where to hire contractors/employees, which processes to automate with no-code tools, systems to put in place for 10x growth.",
+        required: true,
+      },
+      {
+        name: "Scaling Playbook (6-Month Roadmap)",
+        instructions: "Month-by-month milestones to scale from 1-person to team operation. Include hiring, tool stack, and revenue targets.",
+        required: true,
+      },
+    ],
+  };
+
+  const selectedTemplate = templates[template] || DEFAULT_ACTION_PLAN_SECTIONS;
+  return getNicheActionPlan(nicheTitle, description, selectedTemplate, userProfile);
 }
 
 export async function generateCustomNiche(userPrompt: string): Promise<Partial<Niche>> {
