@@ -13,7 +13,7 @@
     "@google/genai": "^0.10.0",
     "clsx": "^2.1.1",
     "dotenv": "^16.4.5",
-    "express": "^5.1.0",
+    "express": "^5.2.1",
     "firebase": "^11.7.1",
     "framer-motion": "^12.10.5",
     "lucide-react": "^0.487.0",
